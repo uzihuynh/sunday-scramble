@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunday Scramble</title>
+<meta name="description" content="A daily fantasy football draft game. Same board for your whole league, every day.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Sunday-afternoon fun and friendly trash talk, clean enough for the office
+   IDEA: a draft board chalked onto a night-game field, finished by a stadium scoreboard
+   PICTURE: the live draft board itself, trading-card players on mowed turf
+   COLOUR and TYPE: turf green, chalk white, pylon orange; Barlow Condensed with Barlow
+   LAYOUT: modest title, board right below, scoreboard and recap after kickoff */
+:root{color-scheme:dark;--turf:#0f5a36;--deep:#08301d;--chalk:#f5f2e8;--card:#fbf9f2;--ink:#11251a;--mute:#56685c;--pylon:#ff5b1f;--good:#2b9d55;--warn:#e3ab1c;--bad:#d4442f}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--turf);color:var(--chalk);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;background-image:repeating-linear-gradient(180deg,transparent 0 140px,rgba(0,0,0,.075) 140px 280px)}
+h1,h2,h3{margin:0;line-height:1.05;text-wrap:balance;font-family:"Barlow Condensed",Barlow,sans-serif}
+.band{padding:clamp(20px,3.5vw,44px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--pylon);outline-offset:2px}
+.btn{background:var(--pylon);color:#fff;border:0;border-radius:9px;padding:10px 18px;min-height:44px;font-weight:700}
+.ghost{background:transparent;color:inherit;border:1.5px solid currentColor;border-radius:9px;padding:9px 14px;min-height:44px;font-weight:600}
+.ghost:disabled{opacity:.35;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{padding-bottom:6px}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between}
+.hero h1{font-size:clamp(38px,6vw,52px);font-weight:800}
+.ed{display:inline-block;margin-top:8px;padding:3px 11px;border-radius:999px;background:var(--pylon);color:#fff;font-weight:600;font-size:14px}
+.sub{margin:10px 0 0;max-width:62ch;color:#dbe8de}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 14px;text-align:center;min-width:76px}
+.stat b{display:block;font:800 26px/1 "Barlow Condensed",sans-serif}
+.stat span{font-size:13px;color:#cfe0d4}
+details.how{margin-top:16px;max-width:780px;background:rgba(0,0,0,.18);border-radius:10px;padding:10px 16px}
+details.how summary{cursor:pointer;font-weight:600;min-height:28px}
+details.how ol{margin:8px 0 4px;padding-left:20px}
+</style>
+<header class="band hero"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Sunday Scramble</h1>
+      <span class="ed" id="ed">Daily board</span>
+      <p class="sub">Draft six real players under a $60 cap using this week's projections, then watch a simulated Sunday play out. Everyone who opens the same link gets the same board today, so post your score in the league chat and settle it.</p>
+      <p class="sub" id="pool" style="font-size:14px;margin-top:6px"></p>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <details class="how"><summary>How to play</summary><ol>
+    <li>Draft one player per round: QB, RB, WR, TE, then two Flex spots (RB, WR or TE).</li>
+    <li>Stay under the $60 salary cap. Salaries follow each player's projection and shift a little each day. Cards that would break your budget gray out.</li>
+    <li>Questionable players come at a discount, but in the simulation they sometimes sit out or play limited snaps.</li>
+    <li>Kick off to simulate the games around each player's real projection. You face The Algorithm, a bot that drafts the highest projections it can afford.</li>
+    <li>Your ranking is your score as a percent of the perfect lineup in hindsight. Copy your result and post it.</li>
+  </ol></details>
+</div></header>
+
+<style>
+.rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.slot{background:rgba(0,0,0,.18);border:2px dashed rgba(255,255,255,.3);border-radius:10px;padding:8px 10px;min-height:64px}
+.slot.on{border:2px solid var(--pylon);background:rgba(255,91,31,.14)}
+.slot.done{border:2px solid rgba(255,255,255,.55);background:rgba(0,0,0,.28)}
+.slot .k{font:700 15px/1 "Barlow Condensed",sans-serif;color:#cfe0d4}
+.slot .v{font-weight:600;font-size:14px;line-height:1.25;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.capbar{display:flex;align-items:center;gap:12px 16px;margin:14px 0 20px;flex-wrap:wrap}
+.meter{flex:1 1 200px;height:12px;background:rgba(0,0,0,.3);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--chalk);border-radius:99px;transition:width .3s}
+.capt{font:700 21px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:14px}
+.rhead h2{font-size:clamp(28px,4vw,40px);font-weight:800}
+.rhead p{margin:0;color:#dbe8de}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--card);color:var(--ink);border-radius:14px;padding:14px;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.25);transition:transform .15s,box-shadow .15s}
+.card:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 9px 0 rgba(0,0,0,.25)}
+.card:focus-visible{outline:3px solid var(--pylon);outline-offset:3px}
+.card:disabled{opacity:.45;cursor:not-allowed}
+.who{display:flex;gap:11px;align-items:center}
+.jer{flex:none;width:52px;height:52px;border-radius:12px 12px 18px 18px;display:grid;place-items:center;color:#fff;font:800 22px/1 "Barlow Condensed",sans-serif;box-shadow:inset 0 -7px 0 rgba(0,0,0,.22),inset 0 2px 0 rgba(255,255,255,.25)}
+.nm{font:700 22px/1.05 "Barlow Condensed",sans-serif}
+.tm{font-size:13px;color:var(--mute)}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+.proj span{display:block;font-size:13px;color:var(--mute)}
+.proj b{font:800 36px/1 "Barlow Condensed",sans-serif}
+.sal{font:800 23px/1 "Barlow Condensed",sans-serif;background:var(--ink);color:var(--chalk);border-radius:8px;padding:7px 11px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:600;border-radius:6px;padding:2px 8px;background:#e8e5d8;white-space:nowrap}
+.g-A,.g-B{background:#d3eedb;color:#14592c}.g-D,.g-F{background:#f7d8d0;color:#8d2615}.q{background:var(--warn);color:#352700}
+.blurb{font-size:14px;color:#33463a;margin:0}
+.cta{margin-top:auto;font-weight:700;color:var(--pylon)}
+.card:disabled .cta{color:var(--mute)}
+.ready{background:rgba(0,0,0,.22);border-radius:14px;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.ready h2{font-size:32px}
+.note{margin:10px 0 0;color:#dbe8de}
+@media(max-width:600px){.rail{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<main class="band" id="game"><div class="wrap">
+  <div class="rail" id="rail"></div>
+  <div class="capbar">
+    <span class="capt" id="capt">$0 of $60</span>
+    <div class="meter"><i id="meter" style="width:0"></i></div>
+    <button class="ghost" id="undo" disabled>Undo pick</button>
+    <button class="ghost" id="practice">Practice board</button>
+  </div>
+  <div id="round"></div>
+  <div id="sim"></div>
+  <div id="res"></div>
+</div></main>
+
+<style>
+.sb{background:var(--deep);border-radius:16px;padding:18px;border:3px solid #1b4a31;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.sbtop{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;text-align:center}
+.lbl{font-weight:600;color:#cfe0d4}
+.pts{font:800 clamp(46px,9vw,78px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.you .pts{color:var(--pylon)}
+.vs{font:700 18px "Barlow Condensed",sans-serif;color:#9fb7a6}
+.lines{margin-top:16px;display:grid;gap:6px}
+.ln{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:8px 10px;background:rgba(255,255,255,.05);border-radius:8px;font-size:15px;opacity:.3;transition:opacity .3s}
+.ln.show{opacity:1}
+.ln .s{font:700 16px "Barlow Condensed",sans-serif;color:#9fb7a6}
+.ln .c{display:flex;justify-content:space-between;gap:8px}
+.ln .c span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln .c b{font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap}
+.tick{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.tick li{background:rgba(255,255,255,.07);border-left:4px solid var(--pylon);border-radius:6px;padding:8px 12px;font-size:15px}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:18px}
+.panel{background:var(--card);color:var(--ink);border-radius:14px;padding:18px}
+.panel h3{font-size:24px;margin-bottom:8px}
+.tier{font:800 clamp(32px,5vw,46px)/1.02 "Barlow Condensed",sans-serif}
+.big{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0}
+.big div span{display:block;font-size:13px;color:var(--mute)}
+.big b{font:800 32px/1 "Barlow Condensed",sans-serif}
+.sqs{display:flex;gap:6px;margin:6px 0 12px}
+.sq{width:34px;height:34px;border-radius:7px;display:grid;place-items:center;color:#fff;font:700 12px "Barlow Condensed",sans-serif}
+.sq.g{background:var(--good)}.sq.y{background:var(--warn);color:#352700}.sq.r{background:var(--bad)}.sq.k{background:#2a2f2c}
+textarea,input{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:#fff;border:1.5px solid #c9c5b6;border-radius:8px;padding:10px}
+textarea{min-height:128px;resize:vertical}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.panel .ghost{color:var(--ink)}
+.ga{width:100%;border-collapse:collapse;font-size:15px}
+.ga th,.ga td{text-align:left;padding:7px 6px;border-bottom:1px solid #e2dfd2;vertical-align:top}
+.ga td.n{text-align:right;white-space:nowrap;font-weight:700}
+.ga th{font-size:13px;color:var(--mute);font-weight:600}
+.small{font-size:14px;color:var(--mute);margin:8px 0 0}
+@media(max-width:600px){.ln{grid-template-columns:40px minmax(0,1fr);}.ln .c.b{grid-column:2;opacity:.75}}
+</style>
+
+<style>
+footer{padding:8px max(5vw,16px) 40px;color:#cfe0d4;font-size:14px}
+</style>
+<footer><div class="wrap">Player names, teams, matchups, projections and injury designations come from Sleeper (PPR scoring). Game outcomes are simulated for fun and are not real results or news. Not affiliated with the NFL, its teams or Sleeper. Boards are shared by link and reset at midnight local time.</div></footer>
+
+<script>
+{
+// Optional: paste your public game URL here (for example https://yoursite.com/scramble/) so shared results and league links include it.
+const HOST_URL='';
+const CAP=60;
+// This week's player pool. Refresh weekly: names, teams, PPR projections and injury tags from Sleeper.
+const DATA={week:13,season:2026,pulled:'Dec 3, 2026',until:'2026-12-08',
+games:[['KC','LAR','Thu night'],['CIN','CLE','Sun'],['DET','ATL','Sun'],['GB','NO','Sun'],['JAX','CHI','Sun'],['LAC','TB','Sun'],['SF','NYG','Sun'],['WAS','TEN','Sun'],['MIA','DEN','Sun'],['PHI','ARI','Sun'],['BUF','NE','Sun'],['CAR','MIN','Sun'],['HOU','PIT','Sun night'],['DAL','SEA','Mon night']],
+pool:`Rashee Rice|WR|KC|13.72
+Blake Corum|RB|LAR|14.31
+Matthew Golden|WR|GB|16.88|Q
+Cam Ward|QB|TEN|15.37
+Tetairoa McMillan|WR|CAR|13.4
+Kyle Monangai|RB|CHI|6.88
+Dalton Schultz|TE|HOU|7.85
+Josh Jacobs|RB|GB|12.66|Q
+Ja'Marr Chase|WR|CIN|17.46
+Chuba Hubbard|RB|CAR|15.39
+Kirk Cousins|QB|MIN|16.6
+Ollie Gordon II|RB|MIA|9.66|Q
+Elic Ayomanor|WR|TEN|6.01
+Luther Burden III|WR|CHI|15.49
+Shedeur Sanders|QB|CLE|12.34
+Christian McCaffrey|RB|SF|20.31
+George Kittle|TE|SF|13.31
+Mason Rudolph|QB|PIT|11.25
+DJ Moore|WR|BUF|12.73
+Kenneth Walker III|RB|KC|17.2
+Tank Dell|WR|HOU|7.68
+Zach Charbonnet|RB|SEA|14.6
+Xavier Hutchinson|WR|HOU|5.01
+Dalton Kincaid|TE|BUF|9.56
+Jayden Daniels|QB|WAS|19.76
+Cam Skattebo|RB|NYG|9.32|Q
+Jadarian Price|RB|SEA|8.79
+Jared Goff|QB|DET|19.24
+Jakobi Meyers|WR|JAX|10.8|Q
+Khalil Shakir|WR|BUF|9.38
+Chris Olave|WR|NO|13.88
+Jaxon Smith-Njigba|WR|SEA|27.49
+Jacory Croskey-Merritt|RB|WAS|10.8
+Jordyn Tyson|WR|NO|9.09
+Sam Roush|TE|CHI|7.32
+Sam Darnold|QB|SEA|19.26
+Deebo Samuel Sr.|WR|SF|8.95|Q
+Tony Pollard|RB|TEN|14.78
+Joe Burrow|QB|CIN|19.74|Q
+DeVonta Smith|WR|PHI|15.32|Q
+Jaylen Waddle|WR|DEN|11.3
+Chase Brown|RB|CIN|11.82
+Josh Downs|WR|KC|8.09
+Rome Odunze|WR|CHI|12.74
+Ryan Flournoy|WR|DAL|6.54
+Quinshon Judkins|RB|CLE|11.41
+Carnell Tate|WR|TEN|14.04|Q
+Caleb Douglas|WR|MIA|8.1
+Emmett Johnson|RB|KC|7.62
+Stefon Diggs|WR|WAS|13.77
+CeeDee Lamb|WR|DAL|17.75
+Trevor Lawrence|QB|JAX|16.82
+Rhamondre Stevenson|RB|NE|14
+Chig Okonkwo|TE|WAS|10.6
+Joe Milton|QB|PHI|14.93
+Keenan Allen|WR|SF|7.69
+Alvin Kamara|RB|NO|3.95
+Saquon Barkley|RB|PHI|10.62|Q
+Tee Higgins|WR|CIN|14.42|Q
+Javonte Williams|RB|DAL|13.86
+Pat Freiermuth|TE|PIT|7.11
+Bryce Young|QB|CAR|13.47
+Ladd McConkey|WR|LAC|10.84
+Omarion Hampton|RB|LAC|12.68
+Emeka Egbuka|WR|TB|9.9
+Justin Herbert|QB|LAC|11.7|Q
+Jordan Love|QB|GB|19.47
+Rico Dowdle|RB|PIT|9.08
+Isaiah Likely|TE|NYG|13.94
+James Cook III|RB|BUF|18.5
+Tucker Kraft|TE|GB|11.5
+Jordan Addison|WR|MIN|8.49|Q
+Bucky Irving|RB|TB|21.05
+Chimere Dike|WR|TEN|11.1|Q
+Germie Bernard|WR|PIT|7.19
+Hunter Henry|TE|NE|7.9
+Patrick Mahomes|QB|KC|17.09
+T.J. Hockenson|TE|MIN|10.71
+Travis Etienne Jr.|RB|NO|10.87
+Nico Collins|WR|HOU|14.88
+Tyler Allgeier|RB|ARI|13.62
+Christian Watson|WR|GB|16.92|Q
+Bijan Robinson|RB|ATL|21.24
+Sam LaPorta|TE|DET|12.78
+Xavier Worthy|WR|KC|5.68
+Jalen Coker|WR|CAR|11.57
+Harold Fannin Jr.|TE|CLE|10.69|Q
+Chris Godwin Jr.|WR|TB|8.13
+Austin Ekeler|RB|WAS|7.57|Q
+Josh Allen|QB|BUF|20.11
+Amon-Ra St. Brown|WR|DET|21.08
+Caleb Williams|QB|CHI|17.07
+Audric Estime|RB|NO|4.1
+Malik Nabers|WR|NYG|15.2|Q
+Woody Marks|RB|HOU|7.59
+Bhayshul Tuten|RB|JAX|13.88|Q
+Makai Lemon|WR|PHI|7.89
+KC Concepcion Jr.|WR|CLE|10.15|Q
+Mike Evans|WR|SF|15.43|Q
+D'Andre Swift|RB|CHI|15.05
+Trey McBride|TE|ARI|15.41
+Jahmyr Gibbs|RB|DET|27.45
+Will Shipley|RB|PHI|6.85|Q
+Dylan Sampson|RB|CLE|8.15
+Malachi Fields|WR|NYG|7.83
+Denzel Boston|WR|CLE|9.26|Q
+Josh Cameron|WR|JAX|9.04
+Travis Kelce|TE|KC|11.86
+Aaron Jones Sr.|RB|MIN|11.67
+Justin Jefferson|WR|MIN|17.28
+Drake London|WR|ATL|18.07
+Jaylen Warren|RB|PIT|13.16
+DeMario Douglas|WR|NE|7.41
+C.J. Stroud|QB|HOU|17.47
+Andrei Iosivas|WR|CIN|4.38
+Konata Mumpfield|WR|LAR|8.68
+Jonah Coleman|RB|DEN|18.28
+Dak Prescott|QB|DAL|14.59
+DK Metcalf|WR|PIT|8.42
+David Montgomery|RB|HOU|9.11|Q
+George Pickens|WR|DAL|13.66
+Jameson Williams|WR|DET|13.43
+Kyren Williams|RB|LAR|12.49
+Greg Dulcich|TE|MIA|5.12|Q
+Brock Purdy|QB|SF|19.1|Q
+Jordan Mason|RB|MIN|11.37`};
+const GAME={};for(const[a,h,d]of DATA.games){GAME[a]={opp:h,at:true,day:d};GAME[h]={opp:a,at:false,day:d};}
+const POOL=DATA.pool.trim().split('\n').map(l=>{const[name,pos,team,proj,q]=l.split('|');return{name,pos,team,proj:+proj,q:q==='Q',g:GAME[team]};}).filter(p=>p.g);
+for(const pos of['QB','RB','WR','TE']){const ps=POOL.filter(p=>p.pos===pos).sort((a,b)=>b.proj-a.proj);ps.forEach((p,i)=>{p.rank=i+1;p.of=ps.length;});}
+const ROUNDS=[{s:'QB',p:['QB'],l:'quarterback'},{s:'RB',p:['RB'],l:'running back'},{s:'WR',p:['WR'],l:'wide receiver'},{s:'TE',p:['TE'],l:'tight end'},{s:'FLEX',p:['RB','WR','TE'],l:'flex: RB, WR or TE'},{s:'FLEX',p:['RB','WR','TE'],l:'second flex'}];
+const SD={QB:.3,RB:.42,WR:.48,TE:.5};
+const HUE={QB:16,RB:150,WR:210,TE:280};
+const C={dnp:['In this sim, {n} ended up sitting out. That questionable tag bit you.','Simulated scratch: {n} did not play. Zero points, plenty of regret.'],
+lim:['{n} played limited snaps in this sim: {p}.','In this sim, {n} was eased in and finished with {p}.'],
+boom:['{n} went off for {p}. The group chat is not ready.','{n} just dropped {p}. You will bring this up at every draft from now on.','{p} from {n}. Screenshot it. Frame it.'],
+good:['{n} delivered {p}. Professional work.','Solid {p} from {n}. No notes.','{n} with {p}. Exactly why you made that pick.'],
+meh:['{n} put up {p}. A day you will forget by Tuesday.','{n}: {p}. Fine. Just fine.','{p} from {n}. Not a win, not a loss, just a Sunday.'],
+bust:['{n} managed {p}. You will check the box score twice hoping it changes.','{n} with {p}. Milk carton status.','{p} from {n}. Somewhere, a waiver claim is laughing.']};
+const TIERS=[[95,'League Winner Energy'],[85,'Playoff Lock'],[75,'Bubble Team'],[62,'Consolation Bracket'],[0,'Last-Place Punishment Watch']];
+const RESERVED=['settings','sidebar','customize','upgrade','downloads'];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hash=str=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);return h1>>>0;};
+const rng=seed=>{let a=seed;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};};
+const gauss=r=>{let u=0;while(u===0)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r());};
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const slugify=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+const safeSlug=s=>{s=slugify(s);return s&&(RESERVED.includes(s)||s.startsWith('comment'))?s+'-league':s;};
+const titleize=s=>s.split('-').map(w=>w?w[0].toUpperCase()+w.slice(1):'').join(' ');
+const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,rm?0:ms));
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+const sum=a=>a.reduce((t,p)=>t+p.out.pts,0);
+const short=p=>{const w=p.name.split(' ');let i=w.length-1;if(i>1&&/^(Jr\.|Sr\.|II|III|IV)$/.test(w[i]))i--;return w[i];};
+const base=()=>HOST_URL||(/^https?:$/.test(location.protocol)&&!/claude/i.test(location.hostname)?location.href.split('#')[0]:'');
+
+function makePlayer(b,r){
+  let sal=(b.pos==='QB'?4+(b.proj-11)/9*11:2+b.proj*.55)+(r()*2-1)-(b.q?1:0);
+  sal=Math.max(4,Math.min(16,Math.round(sal)));
+  // Simulated outcome, fixed by the seed so every manager on the same board sees the same Sunday.
+  let pts=b.proj*(.9+r()*.2)+gauss(r)*b.proj*SD[b.pos],ev='';
+  if(b.q){const x=r();if(x<.2){pts=0;ev='dnp';}else if(x<.35){pts*=.55;ev='lim';}}
+  if(!ev&&b.pos!=='QB'&&r()<.1)pts+=b.proj*(.5+r()*.6);
+  pts=Math.max(b.pos==='QB'?-1:0,Math.round(pts*10)/10);
+  return{...b,sal,out:{pts,ev}};
+}
+function makeBoard(key){
+  const r=rng(hash(key)),used=new Set();
+  const take=list=>{let c=list.filter(p=>!used.has(p.name));if(!c.length)c=POOL.filter(p=>!used.has(p.name));const p=c[Math.floor(r()*c.length)];used.add(p.name);return p;};
+  return ROUNDS.map(rd=>{
+    const pool=POOL.filter(p=>rd.p.includes(p.pos)).sort((a,b)=>b.proj-a.proj),t=Math.ceil(pool.length/4);
+    const o=[take(pool.slice(0,t)),take(pool.slice(t,2*t)),take(pool.slice(2*t)),take(pool)];
+    for(let i=o.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]];}
+    return o.map(b=>makePlayer(b,r));
+  });
+}
+function best(fn){
+  let bv=-1e9,bi=null;
+  for(let c=0;c<4096;c++){let s=0,v=0,x=c;const idx=[];for(let i=0;i<6;i++){const j=x%4;x=Math.floor(x/4);idx.push(j);s+=S.board[i][j].sal;v+=fn(S.board[i][j]);}if(s<=CAP&&v>bv){bv=v;bi=idx;}}
+  return bi.map((j,i)=>S.board[i][j]);
+}
+
+let S={};
+function init(practice){
+  const slug=safeSlug(decodeURIComponent(location.hash.slice(1)));
+  const d=new Date(),t=ymd(d);
+  const num=Math.max(1,Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,11,1))/864e5)+1);
+  const key=practice?'practice-'+Math.random().toString(36).slice(2):`w${DATA.season}-${DATA.week}|${slug||'open'}|${t}`;
+  S={slug,league:slug?titleize(slug):'',t,num,practice:!!practice,key,board:makeBoard(key),picks:[],started:false,tick:[]};
+  S.min=S.board.map(r=>Math.min(...r.map(p=>p.sal)));
+  $('#ed').textContent=practice?'Practice board · unranked':`${S.league?S.league+' edition · ':''}Daily board #${num}`;
+  $('#practice').textContent=practice?'Back to today\'s board':'Practice board';
+  $('#pool').textContent=t>DATA.until?`Heads up: this board still uses the Week ${DATA.week} player pool. Ask your commissioner for this week's file.`:`Week ${DATA.week} player pool: ${POOL.length} players with PPR projections and injury tags from Sleeper, pulled ${DATA.pulled}. Results are simulated.`;
+  renderStats();$('#sim').innerHTML='';$('#res').innerHTML='';
+  const saved=practice?null:store.get('ss:'+key);
+  if(saved&&Array.isArray(saved.picks)&&saved.picks.length===6){S.picks=saved.picks;S.started=true;S.replay=true;renderBoard();finish();}
+  else renderBoard();
+}
+function renderStats(){
+  const st=store.get('ss:stats')||{played:0,best:0,streak:0};
+  $('#stats').innerHTML=[['Played',st.played],['Best',st.best?st.best+'%':'-'],['Streak',st.streak]].map(([l,v])=>`<div class="stat"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
+}
+const spent=()=>S.picks.reduce((a,j,i)=>a+S.board[i][j].sal,0);
+const rest=i=>S.min.slice(i).reduce((a,b)=>a+b,0);
+function renderBoard(){
+  const sp=spent(),n=S.picks.length;
+  $('#rail').innerHTML=ROUNDS.map((rd,i)=>{const p=i<n?S.board[i][S.picks[i]]:null;return `<div class="slot ${p?'done':i===n&&!S.started?'on':''}"><div class="k">${rd.s}</div><div class="v">${p?esc(short(p))+' · $'+p.sal:'Open'}</div></div>`;}).join('');
+  $('#capt').textContent=`$${sp} of $${CAP}`;
+  $('#meter').style.width=Math.min(100,sp/CAP*100)+'%';
+  $('#undo').disabled=!n||S.started;
+  if(S.started){$('#round').innerHTML='';return;}
+  if(n===6){
+    $('#round').innerHTML=`<div class="ready"><div><h2>Lineup set</h2><p class="note">$${sp} spent, $${CAP-sp} left on the table. Projected ${f1(S.picks.reduce((a,j,i)=>a+S.board[i][j].proj,0))} points. The Algorithm is waiting.</p></div><button class="btn" id="kick">Kick off</button></div>`;
+    return;
+  }
+  const rd=ROUNDS[n];
+  $('#round').innerHTML=`<div class="rhead"><h2>Round ${n+1} of 6: ${esc(rd.l)}</h2><p>$${CAP-sp} left · keep at least $${rest(n+1)} for the rest</p></div><div class="cards">${S.board[n].map((p,j)=>{
+    const ok=sp+p.sal+rest(n+1)<=CAP;
+    return `<button class="card" data-j="${j}" ${ok?'':'disabled'} aria-label="Draft ${esc(p.name)} for $${p.sal}">
+      <div class="who"><div class="jer" style="background:hsl(${HUE[p.pos]} 55% 34%)">${p.pos}</div><div><div class="nm">${esc(p.name)}</div><div class="tm">${esc(p.team)} ${p.g.at?'at':'vs'} ${esc(p.g.opp)} · ${esc(p.g.day)}</div></div></div>
+      <div class="row"><div class="proj"><span>Projected (PPR)</span><b>${f1(p.proj)}</b></div><div class="sal">$${p.sal}</div></div>
+      <div class="tags"><span class="tag">${p.pos}${p.rank} of ${p.of} by projection</span>${p.q?'<span class="tag q">Questionable</span>':''}</div><span class="cta">${ok?'Draft':'Over the cap'}</span></button>`;}).join('')}</div>`;
+}
+function comment(p){
+  const r=p.out.pts/p.proj,P=f1(p.out.pts)+' pts';
+  let set=p.out.ev==='dnp'?C.dnp:p.out.ev==='lim'?C.lim:(r>=1.5?C.boom:r>=1.1?C.good:r>=.75?C.meh:C.bust);
+  return set[Math.floor(Math.random()*set.length)].replace('{n}',p.name).replace('{p}',P);
+}
+function renderSim(mine,bot,k){
+  const ys=sum(mine.slice(0,k)),bs=sum(bot.slice(0,k));
+  $('#sim').innerHTML=`<div class="sb" id="sb"><div class="sbtop"><div class="you"><div class="lbl">You</div><div class="pts" id="ys">${f1(ys)}</div></div><div class="vs">${k<6?'SIM':'FINAL'}</div><div><div class="lbl">The Algorithm</div><div class="pts" id="bs">${f1(bs)}</div></div></div>
+  <div class="lines">${ROUNDS.map((rd,i)=>`<div class="ln ${i<k?'show':''}"><span class="s">${rd.s}</span><span class="c"><span>${esc(mine[i].name)}</span><b>${i<k?f1(mine[i].out.pts):'--'}</b></span><span class="c b"><span>${esc(bot[i].name)}</span><b>${i<k?f1(bot[i].out.pts):'--'}</b></span></div>`).join('')}</div>
+  <ul class="tick">${S.tick.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
+}
+function tween(id,from,to){
+  const el=$(id);if(!el)return;if(rm){el.textContent=f1(to);return;}
+  const t0=performance.now();const step=now=>{const k=Math.min(1,(now-t0)/600);el.textContent=f1(from+(to-from)*(1-(1-k)**3));if(k<1)requestAnimationFrame(step);};
+  el.textContent=f1(from);requestAnimationFrame(step);
+}
+async function kickoff(){
+  const tok=S;S.started=true;renderBoard();
+  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=best(p=>p.proj);
+  renderSim(mine,bot,0);$('#sim').scrollIntoView({behavior:rm?'auto':'smooth',block:'start'});
+  for(let k=1;k<=6;k++){
+    await wait(1000);if(S!==tok)return;
+    S.tick.unshift(comment(mine[k-1]));
+    renderSim(mine,bot,k);
+    tween('#ys',sum(mine.slice(0,k-1)),sum(mine.slice(0,k)));tween('#bs',sum(bot.slice(0,k-1)),sum(bot.slice(0,k)));
+  }
+  await wait(700);if(S!==tok)return;finish();
+}
+function finish(){
+  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=best(p=>p.proj),opt=best(p=>p.out.pts);
+  if(S.replay){S.tick=[];renderSim(mine,bot,6);}
+  const yp=sum(mine),bp=sum(bot),op=sum(opt),pct=Math.min(100,Math.round(yp/op*100));
+  const tier=TIERS.find(t=>pct>=t[0])[1],diff=f1(Math.abs(yp-bp)),res=yp>bp?'W':yp<bp?'L':'T';
+  const botLine=res==='W'?`You beat The Algorithm by ${diff}. It has requested a recount.`:res==='L'?`The Algorithm wins by ${diff}. It will be insufferable about this.`:'Dead even with The Algorithm. Somehow.';
+  const sq=mine.map(p=>{const r=p.out.pts/p.proj;return p.out.pts<=0?'k':r>=1.2?'g':r>=.8?'y':'r';});
+  const EM={g:'🟩',y:'🟨',r:'🟥',k:'⬛'};
+  const link=base()?base()+(S.slug?'#'+S.slug:''):'';
+  const share=`Sunday Scramble ${S.practice?'practice board':'#'+S.num}${S.league?' ('+S.league+')':''}\n${f1(yp)} pts · ${pct}% of perfect · ${res} vs the bot\n${sq.map(s=>EM[s]).join('')}\n${tier}${link?'\n'+link:''}`;
+  if(!S.practice&&!S.replay){
+    store.set('ss:'+S.key,{picks:S.picks,pct});
+    const st=store.get('ss:stats')||{played:0,best:0,streak:0,last:''};const yd=new Date();yd.setDate(yd.getDate()-1);
+    if(st.last!==S.t){st.streak=st.last===ymd(yd)?st.streak+1:1;st.played++;st.last=S.t;}
+    st.best=Math.max(st.best||0,pct);store.set('ss:stats',st);renderStats();
+  }
+  const ga=ROUNDS.map((rd,i)=>{const b=S.board[i].reduce((a,p)=>p.out.pts>a.out.pts?p:a);const m=mine[i];
+    return `<tr><td>${rd.s}</td><td>${esc(m.name)}</td><td class="n">${f1(m.out.pts)}</td><td>${b===m?'You nailed it':esc(b.name)}</td><td class="n">${b===m?'':f1(b.out.pts)}</td></tr>`;}).join('');
+  $('#res').innerHTML=`<div class="res">
+   <div class="panel">${S.replay?'<p class="small" style="margin:0 0 8px">You already played today\'s board. New board at midnight, or try a practice board.</p>':''}
+    <div class="tier">${tier}</div>
+    <div class="big"><div><span>Your score</span><b>${f1(yp)}</b></div><div><span>Perfect lineup</span><b>${f1(op)}</b></div><div><span>Of perfect</span><b>${pct}%</b></div></div>
+    <div class="sqs" aria-label="Per-slot results">${sq.map((s,i)=>`<div class="sq ${s}">${ROUNDS[i].s}</div>`).join('')}</div>
+    <p style="margin:0">${botLine}</p>
+    <p class="small">Green beat projection by 20%+, yellow landed close, red fell short, black scored nothing.</p></div>
+   <div class="panel"><h3>Post it in the league chat</h3><textarea id="share" readonly>${esc(share)}</textarea>
+    <div class="acts"><button class="btn" id="copy">Copy result</button><button class="ghost" id="again">${S.practice?'New practice board':'Practice board'}</button></div></div>
+   <div class="panel"><h3>The ones that got away</h3><div style="overflow-x:auto"><table class="ga"><thead><tr><th>Slot</th><th>Your pick</th><th>Pts</th><th>Best on the board</th><th>Pts</th></tr></thead><tbody>${ga}</tbody></table></div>
+    <p class="small">Perfect $${opt.reduce((a,p)=>a+p.sal,0)} lineup: ${opt.map(p=>esc(short(p))).join(', ')}.</p></div>
+   <div class="panel"><h3>Commissioner corner</h3><p style="margin:0 0 10px">Give your league its own board. Everyone on the same league link drafts from the same players each day.</p>
+    <label for="lg" class="small" style="display:block;margin:0 0 4px">League name</label><input id="lg" value="${esc(S.league)}" placeholder="The Block">
+    <div class="acts"><button class="btn" id="mk">Make league link</button><button class="ghost" id="go">Play this board</button></div><p class="small" id="lk"></p></div>
+  </div>`;
+}
+async function copy(text,btn,ta){
+  const old=btn.textContent;
+  try{await navigator.clipboard.writeText(text);btn.textContent='Copied';}
+  catch(e){if(ta){ta.focus();ta.select();}btn.textContent='Selected: press Ctrl or Cmd + C';}
+  setTimeout(()=>{btn.textContent=old},2200);
+}
+document.addEventListener('click',e=>{
+  const card=e.target.closest('.card');
+  if(card&&!card.disabled&&!S.started){S.picks.push(+card.dataset.j);renderBoard();$('#game').scrollIntoView({behavior:rm?'auto':'smooth',block:'start'});return;}
+  const id=e.target.id;
+  if(id==='undo'&&S.picks.length&&!S.started){S.picks.pop();renderBoard();}
+  else if(id==='kick')kickoff();
+  else if(id==='practice')init(!S.practice);
+  else if(id==='again')init(true);
+  else if(id==='copy')copy($('#share').value,e.target,$('#share'));
+  else if(id==='mk'||id==='go'){
+    const s=safeSlug($('#lg').value);
+    if(!s){$('#lk').textContent='Type a league name first.';return;}
+    if(id==='go'){if(location.hash.slice(1)===s)init(false);else location.hash=s;return;}
+    const b=base();
+    const url=b?b+'#'+s:'';
+    $('#lk').textContent=url?'Copied link: '+url:`Add #${s} to the end of your game link, then share it.`;
+    if(url)navigator.clipboard.writeText(url).catch(()=>{$('#lk').textContent='Your league link: '+url;});
+  }
+});
+addEventListener('hashchange',()=>init(false));
+init(false);
+}
+</script>
+</body>
+</html>
