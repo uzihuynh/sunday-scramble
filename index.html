@@ -59,7 +59,7 @@ details.how ol{margin:8px 0 4px;padding-left:20px}
     <li>Draft one player per round: QB, RB, WR, TE, then two Flex spots (RB, WR or TE).</li>
     <li>Stay under the $60 salary cap. Salaries follow each player's projection and shift a little each day. Cards that would break your budget gray out.</li>
     <li>Questionable players come at a discount, but in the simulation they sometimes sit out or play limited snaps.</li>
-    <li>Kick off to simulate the games around each player's real projection. You face The Algorithm, a bot that drafts the highest projections it can afford.</li>
+    <li>Kick off to simulate the games around each player's real projection. You face The Algorithm, a bot under the same $60 cap that drafts one round at a time, taking the best projection it can afford. It can't see future rounds. You can: open "Scout the next rounds" to plan your budget.</li>
     <li>Your ranking is your score as a percent of the perfect lineup in hindsight. Copy your result and post it.</li>
   </ol></details>
 </div></header>
@@ -100,6 +100,13 @@ details.how ol{margin:8px 0 4px;padding-left:20px}
 .ready{background:rgba(0,0,0,.22);border-radius:14px;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 .ready h2{font-size:32px}
 .note{margin:10px 0 0;color:#dbe8de}
+details.peek{margin-top:16px;background:rgba(0,0,0,.2);border-radius:12px;padding:12px 16px}
+details.peek summary{cursor:pointer;font-weight:700;min-height:28px}
+.pk{margin-top:10px}.pk b{font:700 17px "Barlow Condensed",sans-serif}
+.pk ul{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:4px 16px}
+.pk li{display:flex;justify-content:space-between;gap:8px;font-size:14px;border-bottom:1px solid rgba(255,255,255,.12);padding:3px 0}
+.pk li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pk li span:last-child{white-space:nowrap}
+.pk em{font-style:normal;color:#b9cdbf}
 @media(max-width:600px){.rail{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <main class="band" id="game"><div class="wrap">
@@ -344,6 +351,10 @@ function makeBoard(key){
     return o.map(b=>makePlayer(b,r));
   });
 }
+function botDraft(){
+  // Drafts one round at a time like a person: best projection it can afford, without seeing later rounds.
+  let sp=0;return S.board.map((r,i)=>{const p=r.filter(p=>sp+p.sal+rest(i+1)<=CAP).reduce((a,b)=>b.proj>a.proj?b:a);sp+=p.sal;return p;});
+}
 function best(fn){
   let bv=-1e9,bi=null;
   for(let c=0;c<4096;c++){let s=0,v=0,x=c;const idx=[];for(let i=0;i<6;i++){const j=x%4;x=Math.floor(x/4);idx.push(j);s+=S.board[i][j].sal;v+=fn(S.board[i][j]);}if(s<=CAP&&v>bv){bv=v;bi=idx;}}
@@ -389,7 +400,7 @@ function renderBoard(){
     return `<button class="card" data-j="${j}" ${ok?'':'disabled'} aria-label="Draft ${esc(p.name)} for $${p.sal}">
       <div class="who"><div class="jer" style="background:hsl(${HUE[p.pos]} 55% 34%)">${p.pos}</div><div><div class="nm">${esc(p.name)}</div><div class="tm">${esc(p.team)} ${p.g.at?'at':'vs'} ${esc(p.g.opp)} · ${esc(p.g.day)}</div></div></div>
       <div class="row"><div class="proj"><span>Projected (PPR)</span><b>${f1(p.proj)}</b></div><div class="sal">$${p.sal}</div></div>
-      <div class="tags"><span class="tag">${p.pos}${p.rank} of ${p.of} by projection</span>${p.q?'<span class="tag q">Questionable</span>':''}</div><span class="cta">${ok?'Draft':'Over the cap'}</span></button>`;}).join('')}</div>`;
+      <div class="tags"><span class="tag">${p.pos}${p.rank} of ${p.of} by projection</span>${p.q?'<span class="tag q">Questionable</span>':''}</div><span class="cta">${ok?'Draft':'Over the cap'}</span></button>`;}).join('')}</div>${n<5?`<details class="peek"><summary>Scout the next rounds</summary>${ROUNDS.slice(n+1).map((r,k)=>`<div class="pk"><b>Round ${n+k+2}: ${esc(r.s)}</b><ul>${S.board[n+k+1].map(p=>`<li><span>${esc(p.name)} <em>${p.pos}${p.q?' · Q':''}</em></span><span>${f1(p.proj)} · $${p.sal}</span></li>`).join('')}</ul></div>`).join('')}</details>`:''}`;
 }
 function comment(p){
   const r=p.out.pts/p.proj,P=f1(p.out.pts)+' pts';
@@ -398,7 +409,7 @@ function comment(p){
 }
 function renderSim(mine,bot,k){
   const ys=sum(mine.slice(0,k)),bs=sum(bot.slice(0,k));
-  $('#sim').innerHTML=`<div class="sb" id="sb"><div class="sbtop"><div class="you"><div class="lbl">You</div><div class="pts" id="ys">${f1(ys)}</div></div><div class="vs">${k<6?'SIM':'FINAL'}</div><div><div class="lbl">The Algorithm</div><div class="pts" id="bs">${f1(bs)}</div></div></div>
+  $('#sim').innerHTML=`<div class="sb" id="sb"><div class="sbtop"><div class="you"><div class="lbl">You · $${mine.reduce((a,p)=>a+p.sal,0)}</div><div class="pts" id="ys">${f1(ys)}</div></div><div class="vs">${k<6?'SIM':'FINAL'}</div><div><div class="lbl">The Algorithm · $${bot.reduce((a,p)=>a+p.sal,0)}</div><div class="pts" id="bs">${f1(bs)}</div></div></div>
   <div class="lines">${ROUNDS.map((rd,i)=>`<div class="ln ${i<k?'show':''}"><span class="s">${rd.s}</span><span class="c"><span>${esc(mine[i].name)}</span><b>${i<k?f1(mine[i].out.pts):'--'}</b></span><span class="c b"><span>${esc(bot[i].name)}</span><b>${i<k?f1(bot[i].out.pts):'--'}</b></span></div>`).join('')}</div>
   <ul class="tick">${S.tick.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
@@ -409,7 +420,7 @@ function tween(id,from,to){
 }
 async function kickoff(){
   const tok=S;S.started=true;renderBoard();
-  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=best(p=>p.proj);
+  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=botDraft();
   renderSim(mine,bot,0);$('#sim').scrollIntoView({behavior:rm?'auto':'smooth',block:'start'});
   for(let k=1;k<=6;k++){
     await wait(1000);if(S!==tok)return;
@@ -420,7 +431,7 @@ async function kickoff(){
   await wait(700);if(S!==tok)return;finish();
 }
 function finish(){
-  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=best(p=>p.proj),opt=best(p=>p.out.pts);
+  const mine=S.picks.map((j,i)=>S.board[i][j]),bot=botDraft(),opt=best(p=>p.out.pts);
   if(S.replay){S.tick=[];renderSim(mine,bot,6);}
   const yp=sum(mine),bp=sum(bot),op=sum(opt),pct=Math.min(100,Math.round(yp/op*100));
   const tier=TIERS.find(t=>pct>=t[0])[1],diff=f1(Math.abs(yp-bp)),res=yp>bp?'W':yp<bp?'L':'T';
